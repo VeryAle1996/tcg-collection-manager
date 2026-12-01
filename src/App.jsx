@@ -1,10 +1,10 @@
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase, isSupabaseConfigured } from './supabase'
 import {
   LayoutDashboard, Layers3, Package, TrendingUp, History, ArrowLeftRight,
   Search, Plus, RefreshCw, CircleDollarSign, Boxes, Menu, X, Cloud,
-  Database, Settings, ChevronRight, LogOut, Mail, Lock, UserPlus
+  Database, ChevronRight, LogOut, Mail, Lock, Pencil, Trash2, Save
 } from 'lucide-react'
 
 const sections = [
@@ -12,7 +12,22 @@ const sections = [
   ['Prezzi', TrendingUp], ['Storico', History], ['Movimenti', ArrowLeftRight]
 ]
 
-function Metric({label, value, note, icon: Icon}) {
+const emptyForm = {
+  game: 'Magic: The Gathering',
+  item_type: 'Carta',
+  name: '',
+  set_name: '',
+  variant: '',
+  language: 'Italiano',
+  condition: 'Near Mint',
+  quantity: 1,
+  unit_cost: 0,
+  location: '',
+  notes: '',
+  item_code: ''
+}
+
+function Metric({ label, value, note, icon: Icon }) {
   return <article className="metric">
     <div className="metric-top"><span>{label}</span><Icon size={18}/></div>
     <strong>{value}</strong><small>{note}</small>
@@ -29,39 +44,184 @@ function AuthScreen() {
 
   async function submit(e) {
     e.preventDefault()
-    setBusy(true); setMessage(''); setError('')
+    setBusy(true)
+    setMessage('')
+    setError('')
     try {
       if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(), password
+        })
         if (error) throw error
-        if (data.session) setMessage('Registrazione completata. Sei entrato nel tuo account.')
-        else setMessage('Registrazione avviata! Controlla la tua email e conferma l’indirizzo prima di accedere.')
+        if (data.session) setMessage('Registrazione completata.')
+        else setMessage('Controlla la tua email e conferma l’indirizzo.')
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(), password
+        })
         if (error) throw error
       }
     } catch (err) {
-      setError(err.message || 'Si è verificato un errore. Riprova.')
-    } finally { setBusy(false) }
+      setError(err.message || 'Si è verificato un errore.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return <div className="auth-screen">
     <section className="auth-card">
-      <div className="auth-brand"><div className="brand-mark"><Layers3 size={23}/></div><div><b>TCG MANAGER</b><small>COLLECTION SYSTEM</small></div></div>
+      <div className="auth-brand">
+        <div className="brand-mark"><Layers3 size={23}/></div>
+        <div><b>TCG MANAGER</b><small>COLLECTION SYSTEM</small></div>
+      </div>
       <div className="auth-eyebrow">AREA PERSONALE</div>
       <h1>{mode === 'login' ? 'Bentornato' : 'Crea il tuo account'}</h1>
-      <p className="auth-subtitle">{mode === 'login' ? 'Accedi per gestire e sincronizzare la tua collezione.' : 'Registrati per creare il tuo spazio personale e sincronizzare i dati tra i tuoi dispositivi.'}</p>
+      <p className="auth-subtitle">
+        {mode === 'login'
+          ? 'Accedi per gestire e sincronizzare la tua collezione.'
+          : 'Crea il tuo spazio personale.'}
+      </p>
       <form onSubmit={submit} className="auth-form">
         <label>Email</label>
-        <div className="auth-input"><Mail size={17}/><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@esempio.it" autoComplete="email" required/></div>
+        <div className="auth-input">
+          <Mail size={17}/>
+          <input type="email" value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="nome@esempio.it" required/>
+        </div>
         <label>Password</label>
-        <div className="auth-input"><Lock size={17}/><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Almeno 6 caratteri" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={6} required/></div>
+        <div className="auth-input">
+          <Lock size={17}/>
+          <input type="password" value={password}
+            onChange={e => setPassword(e.target.value)}
+            placeholder="Almeno 6 caratteri" minLength={6} required/>
+        </div>
         {error && <div className="auth-error">{error}</div>}
         {message && <div className="auth-message">{message}</div>}
-        <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Attendi…' : mode === 'login' ? 'Accedi' : 'Crea account'} <ChevronRight size={17}/></button>
+        <button className="auth-submit" disabled={busy}>
+          {busy ? 'Attendi…' : mode === 'login' ? 'Accedi' : 'Crea account'}
+          <ChevronRight size={17}/>
+        </button>
       </form>
-      <div className="auth-switch">{mode === 'login' ? 'Non hai ancora un account?' : 'Hai già un account?'} <button onClick={()=>{setMode(mode==='login'?'signup':'login');setError('');setMessage('')}}>{mode === 'login' ? 'Registrati' : 'Accedi'}</button></div>
-      <div className="auth-security"><Database size={14}/> Accesso protetto · Database Supabase</div>
+      <div className="auth-switch">
+        {mode === 'login' ? 'Non hai un account?' : 'Hai già un account?'}
+        <button onClick={() => {
+          setMode(mode === 'login' ? 'signup' : 'login')
+          setError('')
+          setMessage('')
+        }}>{mode === 'login' ? 'Registrati' : 'Accedi'}</button>
+      </div>
+      <div className="auth-security">
+        <Database size={14}/> Accesso protetto · Database Supabase
+      </div>
+    </section>
+  </div>
+}
+
+function InventoryModal({ initial, onClose, onSave, saving }) {
+  const [form, setForm] = useState(initial || emptyForm)
+
+  function update(field, value) {
+    setForm(prev => ({ ...prev, [field]: value }))
+  }
+
+  function submit(e) {
+    e.preventDefault()
+    onSave({
+      ...form,
+      quantity: Math.max(0, Number(form.quantity)),
+      unit_cost: Math.max(0, Number(form.unit_cost))
+    })
+  }
+
+  return <div className="modal-backdrop" onClick={onClose}>
+    <section className="inventory-modal" onClick={e => e.stopPropagation()}>
+      <div className="modal-heading">
+        <div>
+          <div className="eyebrow">GESTIONE COLLEZIONE</div>
+          <h2>{initial?.id ? 'Modifica articolo' : 'Nuovo articolo'}</h2>
+        </div>
+        <button className="modal-close" type="button" onClick={onClose}><X/></button>
+      </div>
+
+      <form className="inventory-form" onSubmit={submit}>
+        <div className="form-grid">
+          <label>Gioco
+            <select value={form.game} onChange={e => update('game', e.target.value)}>
+              <option>Magic: The Gathering</option>
+              <option>Pokémon</option>
+              <option>One Piece</option>
+              <option>Yu-Gi-Oh!</option>
+              <option>Lorcana</option>
+              <option>Altro</option>
+            </select>
+          </label>
+          <label>Tipo articolo
+            <select value={form.item_type} onChange={e => update('item_type', e.target.value)}>
+              <option>Carta</option>
+              <option>Sealed</option>
+              <option>Accessorio</option>
+              <option>Altro</option>
+            </select>
+          </label>
+          <label className="form-full">Nome articolo *
+            <input value={form.name} onChange={e => update('name', e.target.value)}
+              placeholder="Nome della carta o del prodotto" required/>
+          </label>
+          <label>Espansione
+            <input value={form.set_name} onChange={e => update('set_name', e.target.value)}
+              placeholder="Es. Dominaria United"/>
+          </label>
+          <label>Variante
+            <input value={form.variant} onChange={e => update('variant', e.target.value)}
+              placeholder="Es. Foil, Promo..."/>
+          </label>
+          <label>Lingua
+            <select value={form.language} onChange={e => update('language', e.target.value)}>
+              <option>Italiano</option><option>Inglese</option>
+              <option>Giapponese</option><option>Francese</option>
+              <option>Tedesco</option><option>Spagnolo</option>
+              <option>Portoghese</option><option>Cinese</option>
+              <option>Coreano</option><option>Altro</option>
+            </select>
+          </label>
+          <label>Condizione
+            <select value={form.condition} onChange={e => update('condition', e.target.value)}>
+              <option>Mint</option><option>Near Mint</option>
+              <option>Excellent</option><option>Good</option>
+              <option>Light Played</option><option>Played</option>
+              <option>Poor</option><option>Non applicabile</option>
+            </select>
+          </label>
+          <label>Quantità
+            <input type="number" min="0" step="1" value={form.quantity}
+              onChange={e => update('quantity', e.target.value)} required/>
+          </label>
+          <label>Costo unitario (€)
+            <input type="number" min="0" step="0.01" value={form.unit_cost}
+              onChange={e => update('unit_cost', e.target.value)} required/>
+          </label>
+          <label>Ubicazione
+            <input value={form.location} onChange={e => update('location', e.target.value)}
+              placeholder="Es. Raccoglitore A"/>
+          </label>
+          <label>Codice articolo
+            <input value={form.item_code} onChange={e => update('item_code', e.target.value)}
+              placeholder="Codice interno (opzionale)"/>
+          </label>
+          <label className="form-full">Note
+            <textarea rows="3" value={form.notes}
+              onChange={e => update('notes', e.target.value)}
+              placeholder="Annotazioni aggiuntive..."/>
+          </label>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>Annulla</button>
+          <button type="submit" className="primary-button" disabled={saving}>
+            <Save size={16}/> {saving ? 'Salvataggio…' : 'Salva articolo'}
+          </button>
+        </div>
+      </form>
     </section>
   </div>
 }
@@ -73,95 +233,220 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingItem, setEditingItem] = useState(null)
 
   useEffect(() => {
-    if (!isSupabaseConfigured) { setAuthLoading(false); return }
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false)
+      return
+    }
     let mounted = true
     supabase.auth.getSession().then(({ data }) => {
-      if (mounted) { setSession(data.session); setAuthLoading(false) }
+      if (mounted) {
+        setSession(data.session)
+        setAuthLoading(false)
+      }
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next)
       setItems([])
       setNotice('')
     })
-    return () => { mounted = false; subscription.unsubscribe() }
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
   }, [])
+
+  const loadInventory = useCallback(async () => {
+    if (!supabase || !session?.user) return
+    setLoading(true)
+    const { data, error } = await supabase.from('inventory_items')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (error) setNotice(`Errore inventario: ${error.message}`)
+    else setItems(data || [])
+    setLoading(false)
+  }, [session?.user?.id])
 
   useEffect(() => {
     if (session?.user) loadInventory()
     else setItems([])
-  }, [session?.user?.id])
+  }, [session?.user?.id, loadInventory])
 
-  async function loadInventory() {
-    if (!supabase || !session?.user) return
-    setLoading(true)
-    const { data, error } = await supabase.from('inventory_items')
-      .select('id, game, item_type, name, set_name, language, condition, quantity, unit_cost')
-      .order('created_at', { ascending: false }).limit(100)
-    if (error) setNotice(`Errore nel caricamento dell'inventario: ${error.message}`)
-    else setItems(data || [])
-    setLoading(false)
+  async function saveItem(form) {
+    setSaving(true)
+    setNotice('')
+    try {
+      const payload = { ...form, user_id: session.user.id }
+      let result
+      if (editingItem?.id) {
+        result = await supabase.from('inventory_items')
+          .update(payload).eq('id', editingItem.id)
+      } else {
+        result = await supabase.from('inventory_items').insert(payload)
+      }
+      if (result.error) throw result.error
+      setModalOpen(false)
+      setEditingItem(null)
+      setNotice(editingItem ? 'Articolo aggiornato correttamente.' : 'Articolo inserito correttamente.')
+      await loadInventory()
+    } catch (err) {
+      setNotice(`Errore durante il salvataggio: ${err.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteItem(item) {
+    if (!window.confirm(`Vuoi eliminare "${item.name}"? L'operazione non può essere annullata.`)) return
+    const { error } = await supabase.from('inventory_items').delete().eq('id', item.id)
+    if (error) setNotice(`Errore durante l'eliminazione: ${error.message}`)
+    else {
+      setNotice('Articolo eliminato.')
+      await loadInventory()
+    }
   }
 
   async function signOut() {
     const { error } = await supabase.auth.signOut()
-    if (error) setNotice(`Errore durante l'uscita: ${error.message}`)
+    if (error) setNotice(error.message)
   }
 
   const filtered = useMemo(() => items.filter(x =>
-    [x.name, x.game, x.set_name, x.language].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
+    [x.name, x.game, x.set_name, x.language, x.item_type, x.variant]
+      .filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
   ), [items, search])
+
   const totalQty = items.reduce((n, x) => n + Number(x.quantity || 0), 0)
+  const totalCost = items.reduce((n, x) => n + Number(x.quantity || 0) * Number(x.unit_cost || 0), 0)
   const sectionTitle = active === 'Dashboard' ? 'Panoramica' : active
 
-  if (!isSupabaseConfigured) return <div className="auth-screen"><section className="auth-card"><h1>Configurazione necessaria</h1><p className="auth-subtitle">Il collegamento a Supabase non è configurato. Controlla le variabili VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY nelle impostazioni di Cloudflare Pages.</p></section></div>
+  if (!isSupabaseConfigured) return <div className="auth-screen"><section className="auth-card">
+    <h1>Configurazione necessaria</h1>
+    <p className="auth-subtitle">Controlla le variabili VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY su Cloudflare.</p>
+  </section></div>
+
   if (authLoading) return <div className="auth-screen"><div className="auth-loading">Caricamento…</div></div>
-  if (!session) return <AuthScreen />
+  if (!session) return <AuthScreen/>
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
-      <div className="brand"><div className="brand-mark"><Layers3 size={22}/></div><div><b>TCG MANAGER</b><small>COLLECTION SYSTEM</small></div><button className="close-nav" onClick={()=>setMobileNav(false)}><X/></button></div>
+      <div className="brand">
+        <div className="brand-mark"><Layers3 size={22}/></div>
+        <div><b>TCG MANAGER</b><small>COLLECTION SYSTEM</small></div>
+        <button className="close-nav" onClick={() => setMobileNav(false)}><X/></button>
+      </div>
       <div className="workspace-label">WORKSPACE</div>
-      <nav>{sections.map(([label, Icon]) => <button key={label} className={`nav-link ${active===label?'selected':''}`} onClick={()=>{setActive(label);setMobileNav(false)}}><Icon size={18}/><span>{label}</span>{active===label&&<ChevronRight size={15}/>}</button>)}</nav>
+      <nav>{sections.map(([label, Icon]) =>
+        <button key={label} className={`nav-link ${active === label ? 'selected' : ''}`}
+          onClick={() => { setActive(label); setMobileNav(false) }}>
+          <Icon size={18}/><span>{label}</span>
+          {active === label && <ChevronRight size={15}/>}
+        </button>
+      )}</nav>
       <div className="sidebar-bottom">
-        <div className="sync-status"><span className="status-dot status-online"/><div><b>Cloud collegato</b><small>Account sincronizzato</small></div></div>
+        <div className="sync-status">
+          <span className="status-dot status-online"/>
+          <div><b>Cloud collegato</b><small>Account sincronizzato</small></div>
+        </div>
         <button className="nav-link" onClick={signOut}><LogOut size={18}/><span>Esci dall'account</span></button>
-        <div className="version">VERSIONE 0.2.0</div>
+        <div className="version">VERSIONE 0.3.0</div>
       </div>
     </aside>
-    {mobileNav && <button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Chiudi menu"/>}
+
+    {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)}/>}
+
     <main className="main">
       <header className="topbar">
-        <button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button>
+        <button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button>
         <div className="breadcrumb">TCG Manager <span>/</span> <b>{sectionTitle}</b></div>
-        <div className="top-actions"><span className="cloud-pill"><Cloud size={15}/> Sincronizzato</span><div className="avatar" title={session.user.email}>{(session.user.email || 'TC').slice(0,2).toUpperCase()}</div></div>
+        <div className="top-actions">
+          <span className="cloud-pill"><Cloud size={15}/> Sincronizzato</span>
+          <div className="avatar">{(session.user.email || 'TC').slice(0, 2).toUpperCase()}</div>
+        </div>
       </header>
+
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow">COLLECTION OVERVIEW</div><h1>{sectionTitle}</h1><p>Gestisci la tua collezione TCG da un unico posto.</p></div><button className="primary-button" onClick={()=>setNotice('Il modulo di inserimento sarà attivato nella prossima fase.')}><Plus size={17}/> Nuovo articolo</button></div>
-        {notice && <div className="notice" onClick={()=>setNotice('')}>{notice} <button>×</button></div>}
-        {active==='Dashboard' ? <>
+        <div className="page-heading">
+          <div>
+            <div className="eyebrow">COLLECTION OVERVIEW</div>
+            <h1>{sectionTitle}</h1>
+            <p>Gestisci la tua collezione TCG da un unico posto.</p>
+          </div>
+          {active === 'Inventario' && <button className="primary-button"
+            onClick={() => { setEditingItem(null); setModalOpen(true) }}>
+            <Plus size={17}/> Nuovo articolo
+          </button>}
+        </div>
+
+        {notice && <div className="notice">{notice}<button onClick={() => setNotice('')}>×</button></div>}
+
+        {active === 'Dashboard' ? <>
           <div className="section-label">PANORAMICA INVENTARIO</div>
           <div className="metrics-grid">
             <Metric label="ARTICOLI" value={items.length.toLocaleString('it-IT')} note="Elementi registrati" icon={Boxes}/>
             <Metric label="QUANTITÀ TOTALE" value={totalQty.toLocaleString('it-IT')} note="Copie in collezione" icon={Layers3}/>
-            <Metric label="VALORE COLLEZIONE" value="—" note="In attesa dei prezzi" icon={CircleDollarSign}/>
+            <Metric label="COSTO COLLEZIONE" value={totalCost.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} note="Costo di acquisto complessivo" icon={CircleDollarSign}/>
             <Metric label="ULTIMO AGGIORNAMENTO" value="—" note="Price Guide Cardmarket" icon={RefreshCw}/>
           </div>
           <div className="dashboard-grid">
-            <section className="panel chart-panel"><div className="panel-heading"><div><h2>Valore della collezione</h2><p>Andamento storico del valore Cardmarket</p></div><span className="period">30 GIORNI</span></div><div className="empty-chart"><div className="chart-placeholder"><TrendingUp size={30}/><b>Nessun dato storico</b><span>Lo storico apparirà dopo il primo aggiornamento prezzi.</span></div></div></section>
-            <section className="panel distribution"><div className="panel-heading"><div><h2>Distribuzione per gioco</h2><p>Articoli presenti nell'inventario</p></div></div><div className="empty-small">I dati compariranno quando aggiungerai i primi articoli.</div></section>
+            <section className="panel chart-panel">
+              <div className="panel-heading"><div><h2>Valore della collezione</h2><p>Andamento storico dei prezzi</p></div><span className="period">30 GIORNI</span></div>
+              <div className="empty-chart"><div className="chart-placeholder"><TrendingUp size={30}/><b>Nessun dato storico</b><span>Lo storico apparirà dopo il primo aggiornamento prezzi.</span></div></div>
+            </section>
+            <section className="panel distribution">
+              <div className="panel-heading"><div><h2>Distribuzione per gioco</h2><p>Articoli presenti nell'inventario</p></div></div>
+              <div className="empty-small">{items.length ? `${items.length} articoli registrati.` : 'Aggiungi i primi articoli.'}</div>
+            </section>
           </div>
         </> : <>
-          <div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Cerca in ${active.toLowerCase()}...`}/></div><button className="secondary-button" onClick={loadInventory}><RefreshCw size={16}/> Aggiorna</button></div>
-          <section className="panel table-panel"><div className="panel-heading"><div><h2>{active}</h2><p>{active==='Inventario'?'Archivio carte, prodotti sigillati e accessori':`Gestione ${active.toLowerCase()} della collezione`}</p></div><span className="count-pill">{active==='Inventario'?filtered.length:0} RECORD</span></div>
-            {active==='Inventario' && filtered.length>0 ? <div className="table-scroll"><table><thead><tr><th>Nome</th><th>Gioco</th><th>Espansione</th><th>Lingua</th><th>Condizione</th><th>Q.tà</th></tr></thead><tbody>{filtered.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td>{x.game}</td><td>{x.set_name||'—'}</td><td>{x.language||'—'}</td><td>{x.condition||'—'}</td><td>{x.quantity}</td></tr>)}</tbody></table></div> : <div className="empty-table"><Package size={28}/><b>{loading?'Caricamento...':'Nessun dato da mostrare'}</b><span>{active==='Inventario'?'Aggiungi il primo elemento per iniziare.':'Questa sezione sarà attivata nelle prossime fasi.'}</span></div>}
+          <div className="toolbar">
+            <div className="searchbox"><Search size={17}/><input value={search}
+              onChange={e => setSearch(e.target.value)} placeholder={`Cerca in ${active.toLowerCase()}...`}/></div>
+            <button className="secondary-button" onClick={loadInventory}><RefreshCw size={16}/> Aggiorna</button>
+          </div>
+          <section className="panel table-panel">
+            <div className="panel-heading">
+              <div><h2>{active}</h2><p>{active === 'Inventario' ? 'Archivio carte, prodotti sigillati e accessori' : `Gestione ${active.toLowerCase()} della collezione`}</p></div>
+              <span className="count-pill">{active === 'Inventario' ? filtered.length : 0} RECORD</span>
+            </div>
+
+            {active === 'Inventario' && filtered.length > 0 ?
+              <div className="table-scroll"><table>
+                <thead><tr><th>Nome</th><th>Gioco</th><th>Espansione</th><th>Lingua</th><th>Condizione</th><th>Q.tà</th><th>Costo</th><th>Azioni</th></tr></thead>
+                <tbody>{filtered.map(x => <tr key={x.id}>
+                  <td><b>{x.name}</b></td><td>{x.game}</td><td>{x.set_name || '—'}</td>
+                  <td>{x.language || '—'}</td><td>{x.condition || '—'}</td>
+                  <td>{x.quantity}</td><td>{Number(x.unit_cost || 0).toFixed(2)} €</td>
+                  <td className="row-actions">
+                    <button title="Modifica" onClick={() => { setEditingItem(x); setModalOpen(true) }}><Pencil size={15}/></button>
+                    <button title="Elimina" onClick={() => deleteItem(x)}><Trash2 size={15}/></button>
+                  </td>
+                </tr>)}</tbody>
+              </table></div>
+              : <div className="empty-table">
+                <Package size={28}/>
+                <b>{loading ? 'Caricamento...' : 'Nessun dato da mostrare'}</b>
+                <span>{active === 'Inventario' ? 'Usa “Nuovo articolo” per inserire il primo elemento.' : 'Questa sezione sarà attivata nelle prossime fasi.'}</span>
+                {active === 'Inventario' && <button className="primary-button" onClick={() => { setEditingItem(null); setModalOpen(true) }}><Plus size={16}/> Aggiungi articolo</button>}
+              </div>}
           </section>
         </>}
+
         <footer><span>TCG COLLECTION MANAGER</span><span>{session.user.email}</span></footer>
       </div>
     </main>
+
+    {modalOpen && <InventoryModal
+      initial={editingItem}
+      onClose={() => { setModalOpen(false); setEditingItem(null) }}
+      onSave={saveItem}
+      saving={saving}
+    />}
   </div>
 }
