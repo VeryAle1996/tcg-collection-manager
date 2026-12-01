@@ -206,3 +206,31 @@ footer{display:flex;justify-content:space-between;color:#5f606c;font-size:9px;le
   .modal-actions{flex-wrap:wrap}
   .modal-actions button{flex:1;justify-content:center}
 }
+/* FILTRI INVENTARIO */
+.filter-select {
+  min-width: 145px;
+  max-width: 190px;
+  padding: 10px 12px;
+  border: 1px solid #30313d;
+  border-radius: 9px;
+  background: #191a23;
+  color: #ececf2;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.filter-select:focus {
+  border-color: #8056df;
+}
+
+@media (max-width: 900px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .filter-select {
+    flex: 1 1 145px;
+    max-width: none;
+  }
+}
