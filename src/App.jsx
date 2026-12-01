@@ -624,9 +624,11 @@ export default function App() {
                             }}
                             style={{ border: 0, padding: 0, background: 'transparent', cursor: product.image_url ? 'zoom-in' : 'default', flex: '0 0 46px' }}
                           >
-                            {product.image_url ? <img
+                            {product.image_url ? 
+                              <img
                               src={product.image_url}
                               alt={`Anteprima ${product.product_name}`}
+                                  referrerPolicy="no-referrer"
                               loading="lazy"
                               onError={e => { e.currentTarget.style.display = 'none' }}
                               style={{ width: 46, height: 62, objectFit: 'contain', borderRadius: 5, background: 'rgba(127,127,127,.10)' }}
