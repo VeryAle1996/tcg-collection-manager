@@ -240,6 +240,10 @@ export default function App() {
   const [filterLanguage, setFilterLanguage] = useState('')
   const [filterCondition, setFilterCondition] = useState('')
   const [filterType, setFilterType] = useState('')
+  const [sortConfig, setSortConfig] = useState({
+  key: 'name',
+  direction: 'asc'
+})
   const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
@@ -334,23 +338,61 @@ export default function App() {
     if (error) setNotice(error.message)
   }
 
+function handleSort(key) {
+  setSortConfig(current => ({
+    key,
+    direction:
+      current.key === key && current.direction === 'asc'
+        ? 'desc'
+        : 'asc'
+  }))
+}
+
+function getSortIndicator(key) {
+  if (sortConfig.key !== key) return '↕'
+  return sortConfig.direction === 'asc' ? '↑' : '↓'
+}
+  
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase()
+  const term = search.trim().toLowerCase()
 
-    return items.filter(x => {
-      const matchesSearch = !term || [
-        x.name, x.game, x.set_name, x.language, x.item_type,
-        x.variant, x.item_code, x.location, x.notes
-      ].filter(Boolean).join(' ').toLowerCase().includes(term)
+  const result = items.filter(x => {
+    const matchesSearch = !term || [
+      x.name, x.game, x.set_name, x.language, x.item_type,
+      x.variant, x.item_code, x.location, x.notes
+    ].filter(Boolean).join(' ').toLowerCase().includes(term)
 
-      return matchesSearch &&
-        (!filterGame || x.game === filterGame) &&
-        (!filterLanguage || x.language === filterLanguage) &&
-        (!filterCondition || x.condition === filterCondition) &&
-        (!filterType || x.item_type === filterType)
-    })
-  }, [items, search, filterGame, filterLanguage, filterCondition, filterType])
+    return matchesSearch &&
+      (!filterGame || x.game === filterGame) &&
+      (!filterLanguage || x.language === filterLanguage) &&
+      (!filterCondition || x.condition === filterCondition) &&
+      (!filterType || x.item_type === filterType)
+  })
 
+  return [...result].sort((a, b) => {
+    const valueA = a[sortConfig.key] ?? ''
+    const valueB = b[sortConfig.key] ?? ''
+
+    let comparison
+
+    if (['quantity', 'unit_cost'].includes(sortConfig.key)) {
+      comparison = Number(valueA) - Number(valueB)
+    } else {
+      comparison = String(valueA).localeCompare(
+        String(valueB),
+        'it',
+        { numeric: true, sensitivity: 'base' }
+      )
+    }
+
+    return sortConfig.direction === 'asc'
+      ? comparison
+      : -comparison
+  })
+}, [
+  items, search, filterGame, filterLanguage,
+  filterCondition, filterType, sortConfig
+])
   function resetInventoryFilters() {
     setSearch('')
     setFilterGame('')
@@ -517,10 +559,32 @@ export default function App() {
 
             {active === 'Inventario' && filtered.length > 0 ?
               <div className="table-scroll"><table>
-                <thead><tr>
-                  <th>Nome</th><th>Gioco</th><th>Espansione</th><th>Lingua</th>
-                  <th>Condizione</th><th>Q.tà</th><th>Costo</th><th>Azioni</th>
-                </tr></thead>
+                <thead>
+  <tr>
+    <th onClick={() => handleSort('name')}>
+      Nome {getSortIndicator('name')}
+    </th>
+    <th onClick={() => handleSort('game')}>
+      Gioco {getSortIndicator('game')}
+    </th>
+    <th onClick={() => handleSort('set_name')}>
+      Espansione {getSortIndicator('set_name')}
+    </th>
+    <th onClick={() => handleSort('language')}>
+      Lingua {getSortIndicator('language')}
+    </th>
+    <th onClick={() => handleSort('condition')}>
+      Condizione {getSortIndicator('condition')}
+    </th>
+    <th onClick={() => handleSort('quantity')}>
+      Q.tà {getSortIndicator('quantity')}
+    </th>
+    <th onClick={() => handleSort('unit_cost')}>
+      Costo {getSortIndicator('unit_cost')}
+    </th>
+    <th>Azioni</th>
+  </tr>
+</thead>
                 <tbody>{filtered.map(x => <tr key={x.id}>
                   <td><b>{x.name}</b></td>
                   <td>{x.game}</td>
