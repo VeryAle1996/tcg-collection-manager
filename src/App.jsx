@@ -262,11 +262,14 @@ export default function App() {
       }
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next)
-      setItems([])
-      setNotice('')
-    })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
+  setSession(next)
+
+  if (event === 'SIGNED_OUT' || !next) {
+    setItems([])
+    setNotice('')
+  }
+})
 
     return () => {
       mounted = false
