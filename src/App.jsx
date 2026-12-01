@@ -323,14 +323,14 @@ const term = search
       setCatalogLoading(true)
       setCatalogError('')
 
-      let query = supabase
-        .from('cardmarket_catalog')
-        .select('id, cardmarket_game_id, cardmarket_product_id, game, product_name, expansion, category, language, image_url, details')
-        .ilike('product_name', `%${term}%`)
-        .order('product_name', { ascending: true })
-        .limit(50)
-
-      if (catalogGame) query = query.eq('game', catalogGame)
+      const { data, error } = await supabase.rpc(
+  'search_cardmarket_catalog',
+  {
+    p_term: term,
+    p_game: catalogGame || null,
+    p_limit: 50
+  }
+)
 
       const { data, error } = await query
       if (cancelled) return
