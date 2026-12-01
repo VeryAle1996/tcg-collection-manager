@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase, isSupabaseConfigured } from './supabase'
 import {
@@ -226,7 +225,6 @@ function InventoryModal({ initial, onClose, onSave, saving }) {
     </section>
   </div>
 }
-
 export default function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -241,12 +239,17 @@ export default function App() {
   const [filterCondition, setFilterCondition] = useState('')
   const [filterType, setFilterType] = useState('')
   const [sortConfig, setSortConfig] = useState({
-  key: 'name',
-  direction: 'asc'
-})
+    key: 'name',
+    direction: 'asc'
+  })
   const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
+  const [catalogProducts, setCatalogProducts] = useState([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
+  const [catalogGame, setCatalogGame] = useState('')
+  const [selectedCatalogProduct, setSelectedCatalogProduct] = useState(null)
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -263,13 +266,13 @@ export default function App() {
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
-  setSession(next)
+      setSession(next)
 
-  if (event === 'SIGNED_OUT' || !next) {
-    setItems([])
-    setNotice('')
-  }
-})
+      if (event === 'SIGNED_OUT' || !next) {
+        setItems([])
+        setNotice('')
+      }
+    })
 
     return () => {
       mounted = false
@@ -296,6 +299,49 @@ export default function App() {
     else setItems([])
   }, [session?.user?.id, loadInventory])
 
+  useEffect(() => {
+    if (active !== 'Prodotti' || !session?.user) return
+
+    const term = search.trim()
+    if (term.length < 2) {
+      setCatalogProducts([])
+      setCatalogError('')
+      setCatalogLoading(false)
+      return
+    }
+
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setCatalogLoading(true)
+      setCatalogError('')
+
+      let query = supabase
+        .from('cardmarket_catalog')
+        .select('id, cardmarket_game_id, cardmarket_product_id, game, product_name, expansion, category, language, details')
+        .ilike('product_name', `%${term}%`)
+        .order('product_name', { ascending: true })
+        .limit(50)
+
+      if (catalogGame) query = query.eq('game', catalogGame)
+
+      const { data, error } = await query
+      if (cancelled) return
+
+      if (error) {
+        setCatalogError(`Errore ricerca catalogo: ${error.message}`)
+        setCatalogProducts([])
+      } else {
+        setCatalogProducts(data || [])
+      }
+      setCatalogLoading(false)
+    }, 300)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [active, search, catalogGame, session?.user?.id])
+
   async function saveItem(form) {
     setSaving(true)
     setNotice('')
@@ -307,6 +353,25 @@ export default function App() {
       if (editingItem?.id) {
         result = await supabase.from('inventory_items')
           .update(payload).eq('id', editingItem.id)
+      } else if (selectedCatalogProduct) {
+        result = await supabase.from('inventory_items')
+          .insert(payload).select('id').single()
+
+        if (!result.error) {
+          const linkResult = await supabase.from('cardmarket_products').upsert({
+            user_id: session.user.id,
+            inventory_item_id: result.data.id,
+            game: selectedCatalogProduct.game,
+            cardmarket_game_id: selectedCatalogProduct.cardmarket_game_id,
+            cardmarket_product_id: selectedCatalogProduct.cardmarket_product_id,
+            language: selectedCatalogProduct.language || null,
+            variant: null
+          }, { onConflict: 'user_id,cardmarket_game_id,cardmarket_product_id' })
+
+          if (linkResult.error) {
+            throw new Error(`Articolo inserito, ma collegamento Cardmarket non riuscito: ${linkResult.error.message}`)
+          }
+        }
       } else {
         result = await supabase.from('inventory_items').insert(payload)
       }
@@ -315,6 +380,7 @@ export default function App() {
 
       setModalOpen(false)
       setEditingItem(null)
+      setSelectedCatalogProduct(null)
       setNotice(editingItem ? 'Articolo aggiornato correttamente.' : 'Articolo inserito correttamente.')
       await loadInventory()
     } catch (err) {
@@ -341,61 +407,62 @@ export default function App() {
     if (error) setNotice(error.message)
   }
 
-function handleSort(key) {
-  setSortConfig(current => ({
-    key,
-    direction:
-      current.key === key && current.direction === 'asc'
-        ? 'desc'
-        : 'asc'
-  }))
-}
+  function handleSort(key) {
+    setSortConfig(current => ({
+      key,
+      direction:
+        current.key === key && current.direction === 'asc'
+          ? 'desc'
+          : 'asc'
+    }))
+  }
 
-function getSortIndicator(key) {
-  if (sortConfig.key !== key) return '↕'
-  return sortConfig.direction === 'asc' ? '↑' : '↓'
-}
-  
+  function getSortIndicator(key) {
+    if (sortConfig.key !== key) return '↕'
+    return sortConfig.direction === 'asc' ? '↑' : '↓'
+  }
+
   const filtered = useMemo(() => {
-  const term = search.trim().toLowerCase()
+    const term = search.trim().toLowerCase()
 
-  const result = items.filter(x => {
-    const matchesSearch = !term || [
-      x.name, x.game, x.set_name, x.language, x.item_type,
-      x.variant, x.item_code, x.location, x.notes
-    ].filter(Boolean).join(' ').toLowerCase().includes(term)
+    const result = items.filter(x => {
+      const matchesSearch = !term || [
+        x.name, x.game, x.set_name, x.language, x.item_type,
+        x.variant, x.item_code, x.location, x.notes
+      ].filter(Boolean).join(' ').toLowerCase().includes(term)
 
-    return matchesSearch &&
-      (!filterGame || x.game === filterGame) &&
-      (!filterLanguage || x.language === filterLanguage) &&
-      (!filterCondition || x.condition === filterCondition) &&
-      (!filterType || x.item_type === filterType)
-  })
+      return matchesSearch &&
+        (!filterGame || x.game === filterGame) &&
+        (!filterLanguage || x.language === filterLanguage) &&
+        (!filterCondition || x.condition === filterCondition) &&
+        (!filterType || x.item_type === filterType)
+    })
 
-  return [...result].sort((a, b) => {
-    const valueA = a[sortConfig.key] ?? ''
-    const valueB = b[sortConfig.key] ?? ''
+    return [...result].sort((a, b) => {
+      const valueA = a[sortConfig.key] ?? ''
+      const valueB = b[sortConfig.key] ?? ''
 
-    let comparison
+      let comparison
 
-    if (['quantity', 'unit_cost'].includes(sortConfig.key)) {
-      comparison = Number(valueA) - Number(valueB)
-    } else {
-      comparison = String(valueA).localeCompare(
-        String(valueB),
-        'it',
-        { numeric: true, sensitivity: 'base' }
-      )
-    }
+      if (['quantity', 'unit_cost'].includes(sortConfig.key)) {
+        comparison = Number(valueA) - Number(valueB)
+      } else {
+        comparison = String(valueA).localeCompare(
+          String(valueB),
+          'it',
+          { numeric: true, sensitivity: 'base' }
+        )
+      }
 
-    return sortConfig.direction === 'asc'
-      ? comparison
-      : -comparison
-  })
-}, [
-  items, search, filterGame, filterLanguage,
-  filterCondition, filterType, sortConfig
-])
+      return sortConfig.direction === 'asc'
+        ? comparison
+        : -comparison
+    })
+  }, [
+    items, search, filterGame, filterLanguage,
+    filterCondition, filterType, sortConfig
+  ])
+
   function resetInventoryFilters() {
     setSearch('')
     setFilterGame('')
@@ -442,8 +509,7 @@ function getSortIndicator(key) {
     </aside>
 
     {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)}/>}
-
-    <main className="main">
+        <main className="main">
       <header className="topbar">
         <button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button>
         <div className="breadcrumb">TCG Manager <span>/</span> <b>{sectionTitle}</b></div>
@@ -461,7 +527,7 @@ function getSortIndicator(key) {
             <p>Gestisci la tua collezione TCG da un unico posto.</p>
           </div>
           {active === 'Inventario' && <button className="primary-button"
-            onClick={() => { setEditingItem(null); setModalOpen(true) }}>
+            onClick={() => { setEditingItem(null); setSelectedCatalogProduct(null); setModalOpen(true) }}>
             <Plus size={17}/> Nuovo articolo
           </button>}
         </div>
@@ -486,6 +552,50 @@ function getSortIndicator(key) {
               <div className="empty-small">{items.length ? `${items.length} articoli registrati.` : 'Aggiungi i primi articoli.'}</div>
             </section>
           </div>
+        </> : active === 'Prodotti' ? <>
+          <div className="toolbar">
+            <div className="searchbox"><Search size={17}/><input value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Cerca una carta o un prodotto Cardmarket..."/></div>
+            <select className="filter-select" value={catalogGame}
+              onChange={e => setCatalogGame(e.target.value)} aria-label="Filtra per gioco">
+              <option value="">Tutti i giochi</option>
+              <option value="Magic: The Gathering">Magic: The Gathering</option>
+              <option value="Pokémon">Pokémon</option>
+              <option value="One Piece">One Piece</option>
+              <option value="Yu-Gi-Oh!">Yu-Gi-Oh!</option>
+              <option value="Lorcana">Lorcana</option>
+            </select>
+          </div>
+          <section className="panel table-panel">
+            <div className="panel-heading">
+              <div><h2>Catalogo Cardmarket</h2><p>Ricerca nel catalogo condiviso</p></div>
+              <span className="count-pill">{catalogProducts.length} RISULTATI</span>
+            </div>
+            {catalogError ? <div className="empty-table"><b>Errore</b><span>{catalogError}</span></div>
+              : catalogLoading ? <div className="empty-table"><b>Ricerca in corso...</b></div>
+              : search.trim().length < 2 ? <div className="empty-table">
+                  <Package size={28}/><b>Cerca nel catalogo</b>
+                  <span>Inserisci almeno 2 caratteri per cercare tra i prodotti importati.</span>
+                </div>
+              : catalogProducts.length === 0 ? <div className="empty-table">
+                  <Package size={28}/><b>Nessun prodotto trovato</b>
+                  <span>Prova un altro nome o cambia il filtro del gioco.</span>
+                </div>
+              : <div className="table-scroll"><table>
+                  <thead><tr><th>Prodotto</th><th>Gioco</th><th>Categoria</th><th>ID Cardmarket</th><th>Azioni</th></tr></thead>
+                  <tbody>{catalogProducts.map(product => <tr key={`${product.cardmarket_game_id}-${product.cardmarket_product_id}`}>
+                    <td><b>{product.product_name}</b>{product.expansion ? <small> · {product.expansion}</small> : null}</td>
+                    <td>{product.game}</td><td>{product.category}</td>
+                    <td>{product.cardmarket_product_id}</td>
+                    <td className="row-actions"><button title="Aggiungi all'inventario" onClick={() => {
+                      setEditingItem(null)
+                      setSelectedCatalogProduct(product)
+                      setModalOpen(true)
+                    }}><Plus size={15}/></button></td>
+                  </tr>)}</tbody>
+                </table></div>}
+          </section>
         </> : <>
           <div className="toolbar">
             <div className="searchbox"><Search size={17}/><input value={search}
@@ -563,31 +673,31 @@ function getSortIndicator(key) {
             {active === 'Inventario' && filtered.length > 0 ?
               <div className="table-scroll"><table>
                 <thead>
-  <tr>
-    <th onClick={() => handleSort('name')}>
-      Nome {getSortIndicator('name')}
-    </th>
-    <th onClick={() => handleSort('game')}>
-      Gioco {getSortIndicator('game')}
-    </th>
-    <th onClick={() => handleSort('set_name')}>
-      Espansione {getSortIndicator('set_name')}
-    </th>
-    <th onClick={() => handleSort('language')}>
-      Lingua {getSortIndicator('language')}
-    </th>
-    <th onClick={() => handleSort('condition')}>
-      Condizione {getSortIndicator('condition')}
-    </th>
-    <th onClick={() => handleSort('quantity')}>
-      Q.tà {getSortIndicator('quantity')}
-    </th>
-    <th onClick={() => handleSort('unit_cost')}>
-      Costo {getSortIndicator('unit_cost')}
-    </th>
-    <th>Azioni</th>
-  </tr>
-</thead>
+                  <tr>
+                    <th onClick={() => handleSort('name')}>
+                      Nome {getSortIndicator('name')}
+                    </th>
+                    <th onClick={() => handleSort('game')}>
+                      Gioco {getSortIndicator('game')}
+                    </th>
+                    <th onClick={() => handleSort('set_name')}>
+                      Espansione {getSortIndicator('set_name')}
+                    </th>
+                    <th onClick={() => handleSort('language')}>
+                      Lingua {getSortIndicator('language')}
+                    </th>
+                    <th onClick={() => handleSort('condition')}>
+                      Condizione {getSortIndicator('condition')}
+                    </th>
+                    <th onClick={() => handleSort('quantity')}>
+                      Q.tà {getSortIndicator('quantity')}
+                    </th>
+                    <th onClick={() => handleSort('unit_cost')}>
+                      Costo {getSortIndicator('unit_cost')}
+                    </th>
+                    <th>Azioni</th>
+                  </tr>
+                </thead>
                 <tbody>{filtered.map(x => <tr key={x.id}>
                   <td><b>{x.name}</b></td>
                   <td>{x.game}</td>
@@ -599,6 +709,7 @@ function getSortIndicator(key) {
                   <td className="row-actions">
                     <button title="Modifica" onClick={() => {
                       setEditingItem(x)
+                      setSelectedCatalogProduct(null)
                       setModalOpen(true)
                     }}><Pencil size={15}/></button>
                     <button title="Elimina" onClick={() => deleteItem(x)}>
@@ -613,6 +724,7 @@ function getSortIndicator(key) {
                 <span>{active === 'Inventario' ? 'Usa “Nuovo articolo” per inserire il primo elemento.' : 'Questa sezione sarà attivata nelle prossime fasi.'}</span>
                 {active === 'Inventario' && <button className="primary-button" onClick={() => {
                   setEditingItem(null)
+                  setSelectedCatalogProduct(null)
                   setModalOpen(true)
                 }}><Plus size={16}/> Aggiungi articolo</button>}
               </div>}
@@ -627,10 +739,21 @@ function getSortIndicator(key) {
     </main>
 
     {modalOpen && <InventoryModal
-      initial={editingItem}
+      initial={editingItem || (selectedCatalogProduct ? {
+        ...emptyForm,
+        game: selectedCatalogProduct.game,
+        item_type: (selectedCatalogProduct.category || '').toLowerCase().includes('single') ? 'Carta'
+          : (selectedCatalogProduct.category || '').toLowerCase().includes('accessor') ? 'Accessorio' : 'Sealed',
+        name: selectedCatalogProduct.product_name,
+        set_name: selectedCatalogProduct.expansion || '',
+        language: selectedCatalogProduct.language || 'Altro',
+        item_code: `CM-${selectedCatalogProduct.cardmarket_product_id}`,
+        notes: `Cardmarket Product ID: ${selectedCatalogProduct.cardmarket_product_id}`
+      } : null)}
       onClose={() => {
         setModalOpen(false)
         setEditingItem(null)
+        setSelectedCatalogProduct(null)
       }}
       onSave={saveItem}
       saving={saving}
