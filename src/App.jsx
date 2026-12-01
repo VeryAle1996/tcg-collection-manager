@@ -648,11 +648,44 @@ export default function App() {
                       </td>
                       <td>{product.game}</td><td>{product.category}</td>
                       <td>{product.cardmarket_product_id}</td>
-                      <td className="row-actions" style={{ textAlign: 'center', verticalAlign: 'middle' }}><button title="Aggiungi all'inventario" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle' }} onClick={() => {
-                        setEditingItem(null)
-                        setSelectedCatalogProduct(product)
-                        setModalOpen(true)
-                      }}><Plus size={15}/></button></td>
+                   <td style={{
+  textAlign: 'center',
+  verticalAlign: 'middle',
+  padding: '8px',
+  minWidth: '70px'
+}}>
+  <div style={{
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%'
+  }}>
+    <button
+      type="button"
+      title="Aggiungi all'inventario"
+      onClick={() => {
+        setEditingItem(null)
+        setSelectedCatalogProduct(product)
+        setModalOpen(true)
+      }}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '32px',
+        height: '32px',
+        minWidth: '32px',
+        padding: 0,
+        margin: 0,
+        float: 'none',
+        lineHeight: 1
+      }}
+    >
+      <Plus size={16}/>
+    </button>
+  </div>
+</td>
                     </tr>
                   })}</tbody>
                 </table></div>}
