@@ -47,6 +47,7 @@ function AuthScreen() {
     setBusy(true)
     setMessage('')
     setError('')
+
     try {
       if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({
@@ -235,6 +236,10 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState('')
+  const [filterGame, setFilterGame] = useState('')
+  const [filterLanguage, setFilterLanguage] = useState('')
+  const [filterCondition, setFilterCondition] = useState('')
+  const [filterType, setFilterType] = useState('')
   const [notice, setNotice] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
@@ -244,6 +249,7 @@ export default function App() {
       setAuthLoading(false)
       return
     }
+
     let mounted = true
     supabase.auth.getSession().then(({ data }) => {
       if (mounted) {
@@ -251,11 +257,13 @@ export default function App() {
         setAuthLoading(false)
       }
     })
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next)
       setItems([])
       setNotice('')
     })
+
     return () => {
       mounted = false
       subscription.unsubscribe()
@@ -265,11 +273,14 @@ export default function App() {
   const loadInventory = useCallback(async () => {
     if (!supabase || !session?.user) return
     setLoading(true)
+
     const { data, error } = await supabase.from('inventory_items')
       .select('*')
       .order('created_at', { ascending: false })
+
     if (error) setNotice(`Errore inventario: ${error.message}`)
     else setItems(data || [])
+
     setLoading(false)
   }, [session?.user?.id])
 
@@ -281,16 +292,20 @@ export default function App() {
   async function saveItem(form) {
     setSaving(true)
     setNotice('')
+
     try {
       const payload = { ...form, user_id: session.user.id }
       let result
+
       if (editingItem?.id) {
         result = await supabase.from('inventory_items')
           .update(payload).eq('id', editingItem.id)
       } else {
         result = await supabase.from('inventory_items').insert(payload)
       }
+
       if (result.error) throw result.error
+
       setModalOpen(false)
       setEditingItem(null)
       setNotice(editingItem ? 'Articolo aggiornato correttamente.' : 'Articolo inserito correttamente.')
@@ -304,7 +319,9 @@ export default function App() {
 
   async function deleteItem(item) {
     if (!window.confirm(`Vuoi eliminare "${item.name}"? L'operazione non può essere annullata.`)) return
+
     const { error } = await supabase.from('inventory_items').delete().eq('id', item.id)
+
     if (error) setNotice(`Errore durante l'eliminazione: ${error.message}`)
     else {
       setNotice('Articolo eliminato.')
@@ -317,10 +334,30 @@ export default function App() {
     if (error) setNotice(error.message)
   }
 
-  const filtered = useMemo(() => items.filter(x =>
-    [x.name, x.game, x.set_name, x.language, x.item_type, x.variant]
-      .filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
-  ), [items, search])
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase()
+
+    return items.filter(x => {
+      const matchesSearch = !term || [
+        x.name, x.game, x.set_name, x.language, x.item_type,
+        x.variant, x.item_code, x.location, x.notes
+      ].filter(Boolean).join(' ').toLowerCase().includes(term)
+
+      return matchesSearch &&
+        (!filterGame || x.game === filterGame) &&
+        (!filterLanguage || x.language === filterLanguage) &&
+        (!filterCondition || x.condition === filterCondition) &&
+        (!filterType || x.item_type === filterType)
+    })
+  }, [items, search, filterGame, filterLanguage, filterCondition, filterType])
+
+  function resetInventoryFilters() {
+    setSearch('')
+    setFilterGame('')
+    setFilterLanguage('')
+    setFilterCondition('')
+    setFilterType('')
+  }
 
   const totalQty = items.reduce((n, x) => n + Number(x.quantity || 0), 0)
   const totalCost = items.reduce((n, x) => n + Number(x.quantity || 0) * Number(x.unit_cost || 0), 0)
@@ -407,25 +444,99 @@ export default function App() {
         </> : <>
           <div className="toolbar">
             <div className="searchbox"><Search size={17}/><input value={search}
-              onChange={e => setSearch(e.target.value)} placeholder={`Cerca in ${active.toLowerCase()}...`}/></div>
-            <button className="secondary-button" onClick={loadInventory}><RefreshCw size={16}/> Aggiorna</button>
+              onChange={e => setSearch(e.target.value)}
+              placeholder={active === 'Inventario' ? 'Cerca nome, set, variante, codice...' : `Cerca in ${active.toLowerCase()}...`}/></div>
+
+            {active === 'Inventario' && <>
+              <select className="filter-select" value={filterGame}
+                onChange={e => setFilterGame(e.target.value)} aria-label="Filtra per gioco">
+                <option value="">Tutti i giochi</option>
+                <option>Magic: The Gathering</option>
+                <option>Pokémon</option>
+                <option>One Piece</option>
+                <option>Yu-Gi-Oh!</option>
+                <option>Lorcana</option>
+                <option>Altro</option>
+              </select>
+
+              <select className="filter-select" value={filterType}
+                onChange={e => setFilterType(e.target.value)} aria-label="Filtra per tipologia">
+                <option value="">Tutte le tipologie</option>
+                <option>Carta</option>
+                <option>Sealed</option>
+                <option>Accessorio</option>
+                <option>Altro</option>
+              </select>
+
+              <select className="filter-select" value={filterLanguage}
+                onChange={e => setFilterLanguage(e.target.value)} aria-label="Filtra per lingua">
+                <option value="">Tutte le lingue</option>
+                <option>Italiano</option>
+                <option>Inglese</option>
+                <option>Giapponese</option>
+                <option>Francese</option>
+                <option>Tedesco</option>
+                <option>Spagnolo</option>
+                <option>Portoghese</option>
+                <option>Cinese</option>
+                <option>Coreano</option>
+                <option>Altro</option>
+              </select>
+
+              <select className="filter-select" value={filterCondition}
+                onChange={e => setFilterCondition(e.target.value)} aria-label="Filtra per condizione">
+                <option value="">Tutte le condizioni</option>
+                <option>Mint</option>
+                <option>Near Mint</option>
+                <option>Excellent</option>
+                <option>Good</option>
+                <option>Light Played</option>
+                <option>Played</option>
+                <option>Poor</option>
+                <option>Non applicabile</option>
+              </select>
+
+              <button className="secondary-button" onClick={resetInventoryFilters}>
+                Azzera filtri
+              </button>
+            </>}
+
+            <button className="secondary-button" onClick={loadInventory}>
+              <RefreshCw size={16}/> Aggiorna
+            </button>
           </div>
+
           <section className="panel table-panel">
             <div className="panel-heading">
-              <div><h2>{active}</h2><p>{active === 'Inventario' ? 'Archivio carte, prodotti sigillati e accessori' : `Gestione ${active.toLowerCase()} della collezione`}</p></div>
+              <div>
+                <h2>{active}</h2>
+                <p>{active === 'Inventario' ? 'Archivio carte, prodotti sigillati e accessori' : `Gestione ${active.toLowerCase()} della collezione`}</p>
+              </div>
               <span className="count-pill">{active === 'Inventario' ? filtered.length : 0} RECORD</span>
             </div>
 
             {active === 'Inventario' && filtered.length > 0 ?
               <div className="table-scroll"><table>
-                <thead><tr><th>Nome</th><th>Gioco</th><th>Espansione</th><th>Lingua</th><th>Condizione</th><th>Q.tà</th><th>Costo</th><th>Azioni</th></tr></thead>
+                <thead><tr>
+                  <th>Nome</th><th>Gioco</th><th>Espansione</th><th>Lingua</th>
+                  <th>Condizione</th><th>Q.tà</th><th>Costo</th><th>Azioni</th>
+                </tr></thead>
                 <tbody>{filtered.map(x => <tr key={x.id}>
-                  <td><b>{x.name}</b></td><td>{x.game}</td><td>{x.set_name || '—'}</td>
-                  <td>{x.language || '—'}</td><td>{x.condition || '—'}</td>
-                  <td>{x.quantity}</td><td>{Number(x.unit_cost || 0).toFixed(2)} €</td>
+                  <td><b>{x.name}</b></td>
+                  <td>{x.game}</td>
+                  <td>{x.set_name || '—'}</td>
+                  <td>{x.language || '—'}</td>
+                  <td>{x.condition || '—'}</td>
+                  <td>{x.quantity}</td>
+                  <td>{Number(x.unit_cost || 0).toFixed(2)} €</td>
                   <td className="row-actions">
-                    <button title="Modifica" onClick={() => { setEditingItem(x); setModalOpen(true) }}><Pencil size={15}/></button>
-                    <button title="Elimina" onClick={() => deleteItem(x)}><Trash2 size={15}/></button>
+                    <button title="Modifica" onClick={() => {
+                      setEditingItem(x)
+                      setModalOpen(true)
+                    }}><Pencil size={15}/></button>
+                    <button title="Elimina" onClick={() => deleteItem(x)}>
+                      <Trash2 size={15}/>
+                    </button>
                   </td>
                 </tr>)}</tbody>
               </table></div>
@@ -433,18 +544,27 @@ export default function App() {
                 <Package size={28}/>
                 <b>{loading ? 'Caricamento...' : 'Nessun dato da mostrare'}</b>
                 <span>{active === 'Inventario' ? 'Usa “Nuovo articolo” per inserire il primo elemento.' : 'Questa sezione sarà attivata nelle prossime fasi.'}</span>
-                {active === 'Inventario' && <button className="primary-button" onClick={() => { setEditingItem(null); setModalOpen(true) }}><Plus size={16}/> Aggiungi articolo</button>}
+                {active === 'Inventario' && <button className="primary-button" onClick={() => {
+                  setEditingItem(null)
+                  setModalOpen(true)
+                }}><Plus size={16}/> Aggiungi articolo</button>}
               </div>}
           </section>
         </>}
 
-        <footer><span>TCG COLLECTION MANAGER</span><span>{session.user.email}</span></footer>
+        <footer>
+          <span>TCG COLLECTION MANAGER</span>
+          <span>{session.user.email}</span>
+        </footer>
       </div>
     </main>
 
     {modalOpen && <InventoryModal
       initial={editingItem}
-      onClose={() => { setModalOpen(false); setEditingItem(null) }}
+      onClose={() => {
+        setModalOpen(false)
+        setEditingItem(null)
+      }}
       onSave={saveItem}
       saving={saving}
     />}
