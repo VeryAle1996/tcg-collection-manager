@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { supabase, isSupabaseConfigured } from './supabase'
 import {
@@ -252,6 +253,7 @@ export default function App() {
   const [catalogGame, setCatalogGame] = useState('')
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState(null)
   const [previewProductId, setPreviewProductId] = useState(null)
+  const [previewPosition, setPreviewPosition] = useState({ x: 320, y: 120 })
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -594,13 +596,33 @@ export default function App() {
                       <td>
                         <div
                           style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', minWidth: 220 }}
-                          onMouseEnter={() => product.image_url && setPreviewProductId(productKey)}
+                          onMouseEnter={e => {
+                            if (!product.image_url) return
+                            setPreviewProductId(productKey)
+                            setPreviewPosition({
+                              x: Math.min(e.clientX + 18, window.innerWidth - 238),
+                              y: Math.max(12, Math.min(e.clientY - 80, window.innerHeight - 340))
+                            })
+                          }}
+                          onMouseMove={e => {
+                            if (!product.image_url) return
+                            setPreviewPosition({
+                              x: Math.min(e.clientX + 18, window.innerWidth - 238),
+                              y: Math.max(12, Math.min(e.clientY - 80, window.innerHeight - 340))
+                            })
+                          }}
                           onMouseLeave={() => setPreviewProductId(null)}
                         >
                           <button
                             type="button"
                             title={product.image_url ? 'Visualizza anteprima' : 'Immagine non disponibile'}
-                            onClick={() => setPreviewProductId(isPreviewOpen ? null : productKey)}
+                            onClick={e => {
+                              setPreviewProductId(isPreviewOpen ? null : productKey)
+                              if (!isPreviewOpen) setPreviewPosition({
+                                x: Math.max(12, window.innerWidth - 250),
+                                y: 100
+                              })
+                            }}
                             style={{ border: 0, padding: 0, background: 'transparent', cursor: product.image_url ? 'zoom-in' : 'default', flex: '0 0 46px' }}
                           >
                             {product.image_url ? <img
@@ -613,7 +635,7 @@ export default function App() {
                           </button>
                           {product.image_url && isPreviewOpen && <div
                             onClick={() => setPreviewProductId(null)}
-                            style={{ position: 'absolute', zIndex: 50, left: 54, top: -34, width: 220, padding: 6, borderRadius: 9, background: 'var(--panel, #20242b)', border: '1px solid var(--border, #555)', boxShadow: '0 12px 32px rgba(0,0,0,.35)', pointerEvents: 'auto' }}
+                            style={{ position: 'fixed', zIndex: 9999, left: previewPosition.x, top: previewPosition.y, width: 220, maxHeight: 'calc(100vh - 24px)', overflow: 'auto', padding: 6, borderRadius: 9, background: 'var(--panel, #20242b)', border: '1px solid var(--border, #555)', boxShadow: '0 12px 32px rgba(0,0,0,.35)', pointerEvents: 'auto' }}
                           >
                             <img src={product.image_url} alt={product.product_name} style={{ display: 'block', width: '100%', maxHeight: 310, objectFit: 'contain', borderRadius: 5 }} />
                             <div style={{ padding: '6px 3px 2px', fontSize: 12, fontWeight: 600 }}>{product.product_name}</div>
@@ -626,7 +648,7 @@ export default function App() {
                       </td>
                       <td>{product.game}</td><td>{product.category}</td>
                       <td>{product.cardmarket_product_id}</td>
-                      <td className="row-actions"><button title="Aggiungi all'inventario" onClick={() => {
+                      <td className="row-actions" style={{ textAlign: 'center', verticalAlign: 'middle' }}><button title="Aggiungi all'inventario" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle' }} onClick={() => {
                         setEditingItem(null)
                         setSelectedCatalogProduct(product)
                         setModalOpen(true)
