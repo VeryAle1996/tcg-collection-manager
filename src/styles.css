@@ -164,3 +164,45 @@ footer{display:flex;justify-content:space-between;color:#5f606c;font-size:9px;le
   .auth-brand{margin-bottom:30px}
   .auth-card h1{font-size:25px}
 }
+
+/* Modulo inventario */
+.modal-backdrop{
+  position:fixed;inset:0;background:#000b;z-index:20;
+  display:grid;place-items:center;padding:18px;overflow-y:auto
+}
+.inventory-modal{
+  width:min(100%,720px);max-height:92vh;overflow-y:auto;
+  background:#181920;border:1px solid #383945;border-radius:15px;
+  padding:25px;box-shadow:0 25px 90px #0009
+}
+.modal-heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:23px}
+.modal-heading h2{font:800 22px Manrope;margin:0}
+.modal-close{background:#252630;border:1px solid #393a45;color:#aaa;
+  border-radius:8px;width:36px;height:36px;display:grid;place-items:center}
+.inventory-form{display:grid;gap:20px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.form-grid label{display:grid;gap:7px;color:#bfc0ca;font-size:11px;font-weight:600}
+.form-grid input,.form-grid select,.form-grid textarea{
+  width:100%;min-width:0;background:#121319;border:1px solid #383945;
+  border-radius:7px;padding:11px;color:#eee;font:12px 'DM Sans',sans-serif;
+  outline:none
+}
+.form-grid input:focus,.form-grid select:focus,.form-grid textarea:focus{border-color:#8964e8}
+.form-grid select{color-scheme:dark}
+.form-grid textarea{resize:vertical}
+.form-full{grid-column:1/-1}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:15px;border-top:1px solid #30313b}
+.modal-actions button{min-height:39px}
+.row-actions{display:flex;gap:7px}
+.row-actions button{
+  width:30px;height:30px;display:grid;place-items:center;
+  border:1px solid #383945;border-radius:6px;background:#22232c;color:#bcb0d8
+}
+.row-actions button:last-child{color:#e58d9a}
+@media(max-width:600px){
+  .inventory-modal{padding:19px}
+  .form-grid{grid-template-columns:1fr}
+  .form-full{grid-column:auto}
+  .modal-actions{flex-wrap:wrap}
+  .modal-actions button{flex:1;justify-content:center}
+}
