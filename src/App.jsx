@@ -305,7 +305,12 @@ export default function App() {
   useEffect(() => {
     if (active !== 'Prodotti' || !session?.user) return
 
-    const term = search.trim()
+const term = search
+  .trim()
+  .normalize('NFC')
+  .replace(/[’‘‛`´]/g, "'")
+  .replace(/[“”]/g, '"')
+  .replace(/\s+/g, ' ')
     if (term.length < 2) {
       setCatalogProducts([])
       setCatalogError('')
