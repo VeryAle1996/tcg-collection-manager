@@ -225,6 +225,7 @@ function InventoryModal({ initial, onClose, onSave, saving }) {
     </section>
   </div>
 }
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -250,6 +251,7 @@ export default function App() {
   const [catalogError, setCatalogError] = useState('')
   const [catalogGame, setCatalogGame] = useState('')
   const [selectedCatalogProduct, setSelectedCatalogProduct] = useState(null)
+  const [previewProductId, setPreviewProductId] = useState(null)
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -317,7 +319,7 @@ export default function App() {
 
       let query = supabase
         .from('cardmarket_catalog')
-        .select('id, cardmarket_game_id, cardmarket_product_id, game, product_name, expansion, category, language, details')
+        .select('id, cardmarket_game_id, cardmarket_product_id, game, product_name, expansion, category, language, image_url, details')
         .ilike('product_name', `%${term}%`)
         .order('product_name', { ascending: true })
         .limit(50)
@@ -509,7 +511,8 @@ export default function App() {
     </aside>
 
     {mobileNav && <button className="scrim" onClick={() => setMobileNav(false)}/>}
-        <main className="main">
+
+    <main className="main">
       <header className="topbar">
         <button className="menu-button" onClick={() => setMobileNav(true)}><Menu/></button>
         <div className="breadcrumb">TCG Manager <span>/</span> <b>{sectionTitle}</b></div>
@@ -584,16 +587,52 @@ export default function App() {
                 </div>
               : <div className="table-scroll"><table>
                   <thead><tr><th>Prodotto</th><th>Gioco</th><th>Categoria</th><th>ID Cardmarket</th><th>Azioni</th></tr></thead>
-                  <tbody>{catalogProducts.map(product => <tr key={`${product.cardmarket_game_id}-${product.cardmarket_product_id}`}>
-                    <td><b>{product.product_name}</b>{product.expansion ? <small> · {product.expansion}</small> : null}</td>
-                    <td>{product.game}</td><td>{product.category}</td>
-                    <td>{product.cardmarket_product_id}</td>
-                    <td className="row-actions"><button title="Aggiungi all'inventario" onClick={() => {
-                      setEditingItem(null)
-                      setSelectedCatalogProduct(product)
-                      setModalOpen(true)
-                    }}><Plus size={15}/></button></td>
-                  </tr>)}</tbody>
+                  <tbody>{catalogProducts.map(product => {
+                    const productKey = `${product.cardmarket_game_id}-${product.cardmarket_product_id}`
+                    const isPreviewOpen = previewProductId === productKey
+                    return <tr key={productKey}>
+                      <td>
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', minWidth: 220 }}
+                          onMouseEnter={() => product.image_url && setPreviewProductId(productKey)}
+                          onMouseLeave={() => setPreviewProductId(null)}
+                        >
+                          <button
+                            type="button"
+                            title={product.image_url ? 'Visualizza anteprima' : 'Immagine non disponibile'}
+                            onClick={() => setPreviewProductId(isPreviewOpen ? null : productKey)}
+                            style={{ border: 0, padding: 0, background: 'transparent', cursor: product.image_url ? 'zoom-in' : 'default', flex: '0 0 46px' }}
+                          >
+                            {product.image_url ? <img
+                              src={product.image_url}
+                              alt={`Anteprima ${product.product_name}`}
+                              loading="lazy"
+                              onError={e => { e.currentTarget.style.display = 'none' }}
+                              style={{ width: 46, height: 62, objectFit: 'contain', borderRadius: 5, background: 'rgba(127,127,127,.10)' }}
+                            /> : <span style={{ width: 46, height: 62, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 5, background: 'rgba(127,127,127,.12)', color: 'var(--muted, #888)' }}><Package size={20}/></span>}
+                          </button>
+                          {product.image_url && isPreviewOpen && <div
+                            onClick={() => setPreviewProductId(null)}
+                            style={{ position: 'absolute', zIndex: 50, left: 54, top: -34, width: 220, padding: 6, borderRadius: 9, background: 'var(--panel, #20242b)', border: '1px solid var(--border, #555)', boxShadow: '0 12px 32px rgba(0,0,0,.35)', pointerEvents: 'auto' }}
+                          >
+                            <img src={product.image_url} alt={product.product_name} style={{ display: 'block', width: '100%', maxHeight: 310, objectFit: 'contain', borderRadius: 5 }} />
+                            <div style={{ padding: '6px 3px 2px', fontSize: 12, fontWeight: 600 }}>{product.product_name}</div>
+                          </div>}
+                          <div style={{ minWidth: 0 }}>
+                            <b>{product.product_name}</b>
+                            {product.expansion ? <small style={{ display: 'block', marginTop: 3 }}> · {product.expansion}</small> : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{product.game}</td><td>{product.category}</td>
+                      <td>{product.cardmarket_product_id}</td>
+                      <td className="row-actions"><button title="Aggiungi all'inventario" onClick={() => {
+                        setEditingItem(null)
+                        setSelectedCatalogProduct(product)
+                        setModalOpen(true)
+                      }}><Plus size={15}/></button></td>
+                    </tr>
+                  })}</tbody>
                 </table></div>}
           </section>
         </> : <>
@@ -709,7 +748,6 @@ export default function App() {
                   <td className="row-actions">
                     <button title="Modifica" onClick={() => {
                       setEditingItem(x)
-                      setSelectedCatalogProduct(null)
                       setModalOpen(true)
                     }}><Pencil size={15}/></button>
                     <button title="Elimina" onClick={() => deleteItem(x)}>
@@ -724,7 +762,6 @@ export default function App() {
                 <span>{active === 'Inventario' ? 'Usa “Nuovo articolo” per inserire il primo elemento.' : 'Questa sezione sarà attivata nelle prossime fasi.'}</span>
                 {active === 'Inventario' && <button className="primary-button" onClick={() => {
                   setEditingItem(null)
-                  setSelectedCatalogProduct(null)
                   setModalOpen(true)
                 }}><Plus size={16}/> Aggiungi articolo</button>}
               </div>}
