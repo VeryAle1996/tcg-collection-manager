@@ -306,54 +306,6 @@ export default function App() {
 useEffect(() => {
   if (active !== 'Prodotti' || !session?.user) return
 
-  const term = search
-    .trim()
-    .normalize('NFC')
-    .replace(/[’‘‛`´]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-
-  if (term.length < 2) {
-    setCatalogProducts([])
-    setCatalogError('')
-    setCatalogLoading(false)
-    return
-  }
-
-  let cancelled = false
-
-  const timer = setTimeout(async () => {
-    setCatalogLoading(true)
-    setCatalogError('')
-
-    const { data, error } = await supabase.rpc(
-      'search_cardmarket_catalog',
-      {
-        p_term: term,
-        p_game: catalogGame || null,
-        p_limit: 50
-      }
-    )
-
-    if (cancelled) return
-
-    if (error) {
-      setCatalogError(`Errore ricerca catalogo: ${error.message}`)
-      setCatalogProducts([])
-    } else {
-      setCatalogProducts(data || [])
-    }
-
-    setCatalogLoading(false)
-  }, 300)
-
-  return () => {
-    cancelled = true
-    clearTimeout(timer)
-  }
-}, [active, search, catalogGame, session?.user?.id])
-
-
 const term = search
   .trim()
   .normalize('NFC')
